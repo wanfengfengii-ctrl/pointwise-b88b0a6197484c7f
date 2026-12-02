@@ -12,8 +12,8 @@ class ScreenReceipt:
     screen_id: str
     sequence: int
     text: str
-    first_word: int
-    last_word: int
+    first_word: int | None
+    last_word: int | None
 
     @classmethod
     def from_emission(cls, request_id: str, emission: Emission) -> 'ScreenReceipt':

@@ -9,10 +9,13 @@ import sqlite3
 from lecture.closing import close_lecture
 from lecture.opening import open_lecture
 from lecture.register import initialize_sessions, register_lecture
-from lecture.storage import ServiceError, connect_database, transaction
+from lecture.storage import HttpReply, ServiceError, connect_database, transaction
 from lexicon.draft import initialize_drafts, submit_draft
 from lexicon.preview import preview_draft
 from lexicon.release import initialize_releases
+from reconcile.model import POLICIES, resolve_policy
+from reconcile.service import confirm_reconcile, reconcile_status, reconcile_lecture
+from reconcile.store import initialize_reconcile
 from record.readback import read_archive
 from record.seal import initialize_archives
 from screen.ledger import initialize_screen
@@ -39,6 +42,7 @@ def initialize_service(db_path: str | Path, screen_id: str = 'main') -> None:
             initialize_transcript(db)
             initialize_screen(db, screen_id)
             initialize_archives(db)
+            initialize_reconcile(db)
 
 
 def _preview(db, draft_id, words):
@@ -61,12 +65,16 @@ ROUTES = {
     '/view': (read_live_view, ('lecture_id', 'screen_id')),
     '/close': (close_lecture, ('lecture_id',)),
     '/archive': (read_archive, ('archive_id',)),
+    '/reconcile': (reconcile_lecture, ('lecture_id', 'request_id', 'chunk_no', 'words')),
+    '/reconcile-confirm': (confirm_reconcile, ('lecture_id', 'reconcile_id', 'request_id', 'sequence', 'ends')),
+    '/reconcile-status': (reconcile_status, ('lecture_id', 'reconcile_id')),
 }
 
 
 class _Server(ThreadingHTTPServer):
-    def __init__(self, port: int, db_path: str | Path):
+    def __init__(self, port: int, db_path: str | Path, policy: str = 'immediate'):
         self.db_path = db_path
+        self.policy = resolve_policy(policy)
         super().__init__(('127.0.0.1', port), _Handler)
 
 
@@ -84,7 +92,11 @@ class _Handler(BaseHTTPRequestHandler):
                 names = ', '.join(fields)
                 raise ServiceError('invalid_input', f'Expected fields: {names}', 400)
             with closing(connect_database(self.server.db_path)) as db:
-                result = operation(db, *(data[field] for field in fields))
+                args = [data[field] for field in fields]
+                if self.path == '/reconcile':
+                    result = operation(db, *args, policy=self.server.policy)
+                else:
+                    result = operation(db, *args)
         except ServiceError as error:
             self._send_error(error.status, error.code, str(error))
         except sqlite3.Error as error:
@@ -93,7 +105,10 @@ class _Handler(BaseHTTPRequestHandler):
         except ConnectionError:
             return
         else:
-            self._send_json(200, result)
+            if isinstance(result, HttpReply):
+                self._send_json(result.status, result.payload)
+            else:
+                self._send_json(200, result)
 
     def _read_body(self) -> dict:
         try:
@@ -131,9 +146,14 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
-def serve(db_path: str | Path, port: int = 8765, screen_id: str = 'main') -> ThreadingHTTPServer:
+def serve(
+    db_path: str | Path,
+    port: int = 8765,
+    screen_id: str = 'main',
+    policy: str | None = None,
+) -> ThreadingHTTPServer:
     initialize_service(db_path, screen_id)
-    return _Server(port, db_path)
+    return _Server(port, db_path, policy=policy)
 
 
 def main() -> int:
@@ -141,10 +161,15 @@ def main() -> int:
     parser.add_argument('--db', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--screen', default='main')
+    parser.add_argument(
+        '--reconcile-policy', choices=POLICIES, default=None,
+        help='Single published reconciliation boundary policy (default: '
+             'QIAO_RECONCILE_POLICY env or immediate)',
+    )
     options = parser.parse_args()
     if not 0 <= options.port <= 65535:
         parser.error('--port must be between 0 and 65535')
-    with serve(options.db, options.port, options.screen) as server:
+    with serve(options.db, options.port, options.screen, policy=options.reconcile_policy) as server:
         host, port = server.server_address
         print(f'Listening on http://{host}:{port}', flush=True)
         try:

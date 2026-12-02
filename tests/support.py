@@ -15,14 +15,15 @@ TERMS = [
 
 
 class LectureClient:
-    def __init__(self, database: Path, screen_id: str = 'main'):
+    def __init__(self, database: Path, screen_id: str = 'main', policy: str | None = None):
         self.database = database
         self.screen_id = screen_id
+        self.policy = policy
         self.server = None
         self.thread = None
 
     def start(self):
-        self.server = serve(self.database, port=0, screen_id=self.screen_id)
+        self.server = serve(self.database, port=0, screen_id=self.screen_id, policy=self.policy)
         self.thread = Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01})
         self.thread.start()
         return self

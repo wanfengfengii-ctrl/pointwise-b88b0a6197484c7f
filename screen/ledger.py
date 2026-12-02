@@ -16,8 +16,8 @@ class Emission:
     screen_id: str
     sequence: int
     text: str
-    first_word: int
-    last_word: int
+    first_word: int | None
+    last_word: int | None
 
 
 EMISSION_COLUMNS = 'e.lecture_id, e.screen_id, e.sequence, e.text, e.first_word, e.last_word'
@@ -52,10 +52,10 @@ def initialize_screen(db: Connection, screen_id: str = 'main') -> None:
             screen_id TEXT NOT NULL REFERENCES screen_config(screen_id),
             sequence INTEGER NOT NULL CHECK (sequence > 0),
             text TEXT NOT NULL,
-            first_word INTEGER NOT NULL CHECK (first_word > 0),
-            last_word INTEGER NOT NULL CHECK (last_word >= first_word),
-            PRIMARY KEY (lecture_id, screen_id, sequence),
-            UNIQUE (lecture_id, screen_id, first_word)
+            first_word INTEGER,
+            last_word INTEGER,
+            CHECK (first_word IS NULL OR (first_word > 0 AND last_word IS NOT NULL AND last_word >= first_word)),
+            PRIMARY KEY (lecture_id, screen_id, sequence)
         )
     ''')
     db.execute('''
@@ -143,3 +143,26 @@ def store_display(db: Connection, emission: Emission) -> None:
         ON CONFLICT(lecture_id, screen_id) DO UPDATE SET
             next_word = excluded.next_word, sequence = excluded.sequence
     ''', (emission.lecture_id, emission.screen_id, emission.last_word + 1, emission.sequence))
+
+
+def store_reconciled_display(db: Connection, emission: Emission, next_word: int) -> None:
+    """Store a reconciled emission; coordinates may be NULL for ambiguous cards.
+
+    ``next_word`` is the singular cursor to record on the position row.
+    For an ambiguous (NULL-coordinate) emission the caller passes the previous
+    concrete cursor; reconciled readers compute the real per-case cursor from
+    the reconciliation boundary sets.
+    """
+    db.execute('''
+        INSERT INTO screen_emissions(lecture_id, screen_id, sequence, text, first_word, last_word)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', (
+        emission.lecture_id, emission.screen_id, emission.sequence,
+        emission.text, emission.first_word, emission.last_word,
+    ))
+    db.execute('''
+        INSERT INTO screen_positions(lecture_id, screen_id, next_word, sequence)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(lecture_id, screen_id) DO UPDATE SET
+            next_word = excluded.next_word, sequence = excluded.sequence
+    ''', (emission.lecture_id, emission.screen_id, next_word, emission.sequence))

@@ -1,7 +1,16 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 import sqlite3
+
+
+@dataclass(frozen=True)
+class HttpReply:
+    """An operation result that must be sent with an explicit HTTP status."""
+
+    status: int
+    payload: object
 
 
 class ServiceError(Exception):
