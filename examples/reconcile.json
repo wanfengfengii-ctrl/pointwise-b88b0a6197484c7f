@@ -1,0 +1,18 @@
+{
+  "unique": {
+    "terms": [{"words":["A"],"text":"导语"},{"words":["A","B"],"text":"导语"},{"words":["E"],"text":"正文"},{"words":["B","C"],"text":"正文"}],
+    "chunks": [["A","E"],["D"]], "shown": 2, "words": ["A","B","C"]
+  },
+  "ambiguous": {
+    "terms": [{"words":["A"],"text":"导语"},{"words":["A","B"],"text":"导语"},{"words":["B","C"],"text":"补述"},{"words":["C"],"text":"尾声"}],
+    "chunks": [["A"],["C","D"]], "shown": 1, "words": ["A","B"]
+  },
+  "equal": {
+    "terms": [{"words":["A"],"text":"导语"},{"words":["A","B"],"text":"导语"},{"words":["B","C"],"text":"同文"},{"words":["C"],"text":"同文"}],
+    "chunks": [["A"],["C","D"]], "shown": 1, "words": ["A","B"]
+  },
+  "shrink": {
+    "terms": [{"words":["A","X"],"text":"导语"},{"words":["A"],"text":"导语"},{"words":["B","Y"],"text":"正文"},{"words":["B"],"text":"正文"}],
+    "chunks": [["A","X","B","Y"],["D"]], "shown": 2, "words": ["A","B"]
+  }
+}

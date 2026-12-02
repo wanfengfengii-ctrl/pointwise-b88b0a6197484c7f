@@ -1,0 +1,14 @@
+{
+  "lecture_id": "qingqiao-evening",
+  "title": "青桥讲堂开放日",
+  "screen_id": "main",
+  "terms": [
+    {"words": ["东", "岸"], "text": "河边"},
+    {"words": ["东", "岸", "站"], "text": "总站"}
+  ],
+  "preview_words": ["请", "东", "岸", "站"],
+  "chunks": [
+    {"chunk_no": 1, "words": ["请", "东", "岸"]},
+    {"chunk_no": 2, "words": ["站"]}
+  ]
+}
